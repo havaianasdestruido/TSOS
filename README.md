@@ -15,3 +15,6 @@ exactly as it was at that point of the guide.
 - `kernel/`, `user/` — appear as the steps reach them
 
 Run tests: `npm test`   ·   Purity report: `npm run purity`
+
+The boot tests run the image in `qemu-system-*` from `PATH`, or in the binary
+named by `TSOS_QEMU`; without an emulator those tests are skipped.
