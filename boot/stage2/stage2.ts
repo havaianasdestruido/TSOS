@@ -3,8 +3,11 @@
 // image, so all three share labels and the boot chain stays in one blob.
 import { AsmImage } from "../../tools/asm/core.ts";
 import { Asm16 } from "../../tools/asm/real16.ts";
+import { Asm32 } from "../../tools/asm/prot32.ts";
 import { SECTOR_SIZE, STAGE2_LOAD_ADDR, STAGE2_MAX_SECTORS } from "../layout.ts";
 import { emitRealMode } from "./real16.ts";
+import { buildLoaderGdt, emitGdt } from "./gdt.ts";
+import { emitProtectedMode } from "./prot32.ts";
 
 export interface Stage2Options {
   /** Size of the kernel payload on disk, in sectors. */
@@ -27,6 +30,8 @@ export function buildStage2(opts: Stage2Options): Stage2Image {
   const image = new AsmImage(STAGE2_LOAD_ADDR);
   const real = new Asm16({ image });
   emitRealMode(real, opts);
+  emitGdt(real, buildLoaderGdt());
+  emitProtectedMode(new Asm32({ image }));
   const bytes = image.finish();
   const sectors = Math.ceil(bytes.length / SECTOR_SIZE);
   if (sectors > STAGE2_MAX_SECTORS) {

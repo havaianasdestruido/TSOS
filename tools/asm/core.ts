@@ -237,6 +237,8 @@ export abstract class AsmBase {
     }
     return this.byte(0);
   }
+  /** dd <label address>: a 32-bit field filled in once the label is known. */
+  ddLabel(label: string, addend = 0): this { this.img.fixup("abs32", label, addend); return this; }
   /** Pad with zeros until the image is `size` bytes long. */
   padTo(size: number): this { this.img.padTo(size); return this; }
   /** Pad with `fill` until the current address is a multiple of `n`. */
@@ -595,14 +597,16 @@ export abstract class AsmBase {
     this.byte(0x0f).byte(0x01).modrm(2, m);
     return this;
   }
-  /** mov r, cr */
-  protected encMovFromCR(cr: number, r: number): this {
-    if (this.mode === 64) this.byte(0x48);
+  /** mov r, cr (16 or 32 bits in real/protected mode, 64 in long mode) */
+  protected encMovFromCR(cr: number, r: number, size: OpSize): this {
+    this.opSizePrefix(size);
+    if (size === 64) this.byte(0x48); // REX.W
     return this.byte(0x0f).byte(0x20).modrmRR(cr, r);
   }
-  /** mov cr, r */
-  protected encMovToCR(r: number, cr: number): this {
-    if (this.mode === 64) this.byte(0x48);
+  /** mov cr, r (see encMovFromCR) */
+  protected encMovToCR(r: number, cr: number, size: OpSize): this {
+    this.opSizePrefix(size);
+    if (size === 64) this.byte(0x48);
     return this.byte(0x0f).byte(0x22).modrmRR(cr, r);
   }
 }

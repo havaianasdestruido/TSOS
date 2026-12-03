@@ -198,7 +198,9 @@ export class Asm16 extends AsmBase {
   /** lgdt m16&32 */
   lgdt(m: Mem16): this { return this.encLgdt(m); }
   /** mov r16, cr */
-  movFromCR(cr: number, r: Reg16): this { return this.encMovFromCR(cr, r); }
+  /** mov r, cr (size 32 gives `mov eax, cr0` in real mode) */
+  movFromCR(cr: number, r: Reg16, size: 16 | 32 = 16): this { return this.encMovFromCR(cr, r, size); }
   /** mov cr, r16 */
-  movToCR(r: Reg16, cr: number): this { return this.encMovToCR(r, cr); }
+  /** mov cr, r (size 32 gives `mov cr0, eax` in real mode) */
+  movToCR(r: Reg16, cr: number, size: 16 | 32 = 16): this { return this.encMovToCR(r, cr, size); }
 }

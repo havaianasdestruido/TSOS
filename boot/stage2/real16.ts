@@ -7,6 +7,7 @@ import { COM1, COM1_LSR, KERNEL_BUFFER_ADDR, KERNEL_LBA, MEMMAP_MAX_ENTRIES, MEM
 import { DAP_SECTORS_OFF, emitDap } from "../dap.ts";
 import { E820_PAMS, E820_SMAP, MEMMAP_ATTRS_OFF, MEMMAP_ENTRY_SIZE, MEMMAP_LENGTH_OFF, MEMMAP_TYPE_OFF } from "../../kernel/abi/bootinfo.ts";
 import { MARKER_A20, MARKER_E820, MARKER_HALT, MARKER_KERNEL, MARKER_STAGE2, line } from "../markers.ts";
+import { GDT_SELECTORS } from "./gdt.ts";
 
 export const A20_FAILED = "TSOS:a20 failed";
 export const E820_UNSUPPORTED = "TSOS:e820 unsupported";
@@ -25,6 +26,7 @@ export function emitRealMode(a: Asm16, opts: RealModeOptions): void {
   emitE820(a);
   emitDisk(a, opts);
   emitData(a);
+  emitModeSwitch(a);
 }
 
 function emitEntry(a: Asm16, opts: RealModeOptions): void {
@@ -43,7 +45,7 @@ function emitEntry(a: Asm16, opts: RealModeOptions): void {
   a.call("a20_enable");
   a.call("e820_detect");
   if (opts.kernelSectors > 0) a.call("kernel_load");
-  a.jmpNear("halt");
+  a.jmpNear("enter_pm");
 }
 
 /**
@@ -402,4 +404,20 @@ function emitData(a: Asm16): void {
   a.cli();
   a.hlt();
   a.jmp("halt_loop");
+}
+
+/**
+ * Real mode -> protected mode (spec/03): load the GDT built by tools/cpu/gdt,
+ * set CR0.PE and far-jump into the 32-bit code segment. The far jump is what
+ * actually loads CS and flushes the prefetch queue.
+ */
+function emitModeSwitch(a: Asm16): void {
+  a.label("enter_pm");
+  a.cli();
+  a.lgdt(M16.abs("gdt_ptr"));
+  a.movFromCR(0, R16.ax, 32);            // mov eax, cr0
+  a.use32().orRI(R16.ax, 1);             // or eax, 1 (PE)
+  a.use16();
+  a.movToCR(R16.ax, 0, 32);              // mov cr0, eax
+  a.jmpFar(GDT_SELECTORS.code32, "pm32_entry");
 }
