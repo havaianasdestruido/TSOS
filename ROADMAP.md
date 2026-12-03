@@ -8,7 +8,7 @@ Memory → Scheduling → Syscalls → Filesystems → Drivers → Userland).
 - [x] step 01  repo scaffold, test runner, purity meter
 - [x] step 02  x86 assembler core (real mode encoder, labels, fixups)
 - [x] step 03  BabyStep: 512-byte boot sector, runs in QEMU (serial-verified)
-- [ ] step 04  stage 2 loader: INT 13h extended read, A20, memory map (E820)
+- [x] step 04  stage 2 loader: INT 13h extended read, A20, memory map (E820)
 - [ ] step 05  GDT + protected mode (32-bit assembler mode)
 - [ ] step 06  long mode: PML4 bootstrap, 64-bit assembler mode
 ## Part B — The TypeScript compiler (Compiler Development)
