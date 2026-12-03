@@ -10,7 +10,7 @@ Memory → Scheduling → Syscalls → Filesystems → Drivers → Userland).
 - [x] step 03  BabyStep: 512-byte boot sector, runs in QEMU (serial-verified)
 - [x] step 04  stage 2 loader: INT 13h extended read, A20, memory map (E820)
 - [x] step 05  GDT + protected mode (32-bit assembler mode)
-- [ ] step 06  long mode: PML4 bootstrap, 64-bit assembler mode
+- [x] step 06  long mode: PML4 bootstrap, 64-bit assembler mode
 ## Part B — The TypeScript compiler (Compiler Development)
 - [ ] step 07  TSK front end: TS AST → typed TSK-IR (via `typescript` API)
 - [ ] step 08  TSK back end: IR → x86-64 through our assembler

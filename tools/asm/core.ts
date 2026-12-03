@@ -425,6 +425,22 @@ export abstract class AsmBase {
     this.opSizePrefix(size); this.rex(size, dst, src);
     return this.byte(0x0f).byte(srcSize === 8 ? 0xbe : 0xbf).modrmRR(dst, src);
   }
+  /** movzx r, m8|m16 */
+  protected encMovzxRM(size: OpSize, dst: number, srcSize: 8 | 16, m: Mem): this {
+    this.opSizePrefix(size); this.segPrefix(m); this.rex(size, dst, m);
+    this.byte(0x0f).byte(srcSize === 8 ? 0xb6 : 0xb7).modrm(dst, m);
+    return this;
+  }
+  /** movsx r, m8|m16 */
+  protected encMovsxRM(size: OpSize, dst: number, srcSize: 8 | 16, m: Mem): this {
+    this.opSizePrefix(size); this.segPrefix(m); this.rex(size, dst, m);
+    this.byte(0x0f).byte(srcSize === 8 ? 0xbe : 0xbf).modrm(dst, m);
+    return this;
+  }
+  /** call r (FF /2) */
+  protected encCallR(r: number): this { return this.rex(32, 0, r).byte(0xff).modrmRR(2, r); }
+  /** jmp r (FF /4) */
+  protected encJmpR(r: number): this { return this.rex(32, 0, r).byte(0xff).modrmRR(4, r); }
   /** xchg ax/eax/rax, r */
   protected encXchgAx(size: OpSize, r: number): this {
     this.opSizePrefix(size); this.rex(size, 0, r);

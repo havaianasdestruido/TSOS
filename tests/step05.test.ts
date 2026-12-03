@@ -5,6 +5,7 @@ import { Asm32, R32, SREG, M32 } from "../tools/asm/prot32.ts";
 import { buildLoaderGdt } from "../boot/stage2/gdt.ts";
 import { buildStage2 } from "../boot/stage2/stage2.ts";
 import { buildBootImage } from "../tools/image/build.ts";
+import { buildKernel } from "../kernel/kmain.ts";
 import { expectSerial, qemuAvailable } from "../tools/qemu/run.ts";
 import { SECTOR_SIZE, STAGE2_LOAD_ADDR } from "../boot/layout.ts";
 import { MARKER_A20, MARKER_E820, MARKER_HALT, MARKER_KERNEL, MARKER_PM32, MARKER_STAGE1, MARKER_STAGE2 } from "../boot/markers.ts";
@@ -81,14 +82,13 @@ test("step 05: stage 2 carries the GDT and a GDTR pointer to it", () => {
 });
 
 test("step 05: boots in QEMU into 32-bit protected mode and copies the kernel to 1 MiB", { skip: !qemuAvailable() && "QEMU is not installed" }, async () => {
-  const kernel = new Uint8Array(SECTOR_SIZE);
-  new DataView(kernel.buffer).setUint32(0, 0xdeadbeef, true);
-  const img = buildBootImage({ kernel });
+  const img = buildBootImage();
   const serial = await expectSerial(
     img.bytes,
     [MARKER_STAGE1, MARKER_STAGE2, MARKER_A20, MARKER_E820, MARKER_KERNEL, MARKER_PM32, MARKER_HALT],
     { timeoutMs: 10000 },
   );
-  // the first dword of the payload, read back from 1 MiB with 32-bit addressing
-  assert.match(serial, /TSOS:pm32 kernel=0xdeadbeef\r\n/);
+  // the first dword of the kernel, read back from 1 MiB with 32-bit addressing
+  const first = new DataView(buildKernel().bytes.buffer).getUint32(0, true).toString(16).padStart(8, "0");
+  assert.match(serial, new RegExp(`TSOS:pm32 kernel=0x${first}\r\n`));
 });

@@ -1,7 +1,7 @@
 // QEMU runner (spec/02 §2.6): boots a raw disk image headless and returns
 // everything the guest wrote to COM1.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -93,4 +93,78 @@ export async function expectSerial(image: Uint8Array, markers: readonly string[]
     at = i + m.length;
   }
   return serial;
+}
+
+export interface MemoryRange {
+  /** Guest physical address. */
+  addr: number;
+  /** Number of bytes. */
+  length: number;
+}
+
+export interface DumpResult {
+  serial: string;
+  /** The saved bytes, one array per requested range. */
+  dumps: Uint8Array[];
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(what: string, ready: () => boolean, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!ready()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(20);
+  }
+}
+
+/**
+ * Boot `image`, wait until `untilSerial` has arrived on COM1, then ask the
+ * QEMU monitor (HMP `pmemsave`) to save ranges of guest physical memory.
+ * Used to check structures the guest built, such as page tables and BootInfo.
+ */
+export async function dumpPhysical(
+  image: Uint8Array,
+  ranges: readonly MemoryRange[],
+  opts: RunOptions & { untilSerial: string },
+): Promise<DumpResult> {
+  const bin = qemuBinary(opts.arch ?? "i386");
+  if (!bin) throw new Error("QEMU is not installed (set TSOS_QEMU or put qemu-system-* on PATH)");
+  if (ranges.length === 0) throw new Error("dumpPhysical needs at least one range");
+  for (const r of ranges) {
+    if (!Number.isInteger(r.addr) || r.addr < 0 || !Number.isInteger(r.length) || r.length <= 0) {
+      throw new Error(`bad memory range ${r.addr}+${r.length}`);
+    }
+  }
+  const dir = mkdtempSync(join(tmpdir(), "tsos-"));
+  const disk = join(dir, "disk.img");
+  const serialPath = join(dir, "serial.txt");
+  writeFileSync(disk, image);
+  const args = [
+    "-machine", "pc",
+    "-drive", `format=raw,file=${disk}`,
+    "-display", "none", "-serial", `file:${serialPath}`, "-monitor", "stdio",
+    "-no-reboot", "-m", String(opts.memoryMb ?? 64),
+  ];
+  const p = spawn(bin, args, { stdio: ["pipe", "ignore", "ignore"] });
+  const timer = setTimeout(() => p.kill("SIGKILL"), opts.timeoutMs ?? 10000);
+  try {
+    await waitFor(`${JSON.stringify(opts.untilSerial)} on COM1`, () => {
+      try { return readFileSync(serialPath, "latin1").includes(opts.untilSerial); } catch { return false; }
+    }, opts.timeoutMs ?? 10000);
+    const paths: string[] = [];
+    for (const [i, r] of ranges.entries()) {
+      const path = join(dir, `mem${i}.bin`);
+      paths.push(path);
+      p.stdin.write(`pmemsave ${r.addr} ${r.length} "${path}"\n`); // HMP needs the path quoted
+    }
+    await waitFor("the memory dumps", () => paths.every((path) => {
+      try { return statSync(path).size === ranges[paths.indexOf(path)].length; } catch { return false; }
+    }), 3000);
+    return { serial: readFileSync(serialPath, "latin1"), dumps: paths.map((path) => new Uint8Array(readFileSync(path))) };
+  } finally {
+    clearTimeout(timer);
+    p.kill("SIGKILL");
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

@@ -12,12 +12,10 @@ import {
 } from "../../boot/layout.ts";
 import { buildStage1 } from "../../boot/stage1/boot.ts";
 import { buildStage2 } from "../../boot/stage2/stage2.ts";
+import { buildKernel } from "../../kernel/kmain.ts";
 
 export interface BootImageOptions {
-  /**
-   * Flat kernel image. Defaults to one zeroed sector: until step 11 there is
-   * no kernel, but the loader path (read -> copy) is exercised all the same.
-   */
+  /** Flat kernel image. Defaults to the kernel assembled by kernel/kmain.ts. */
   kernel?: Uint8Array;
 }
 
@@ -28,7 +26,7 @@ export interface BootImage {
 }
 
 export function buildBootImage(opts: BootImageOptions = {}): BootImage {
-  const kernel = opts.kernel ?? new Uint8Array(SECTOR_SIZE);
+  const kernel = opts.kernel ?? buildKernel().bytes;
   if (kernel.length === 0) throw new Error("kernel payload is empty");
   const kernelSectors = Math.ceil(kernel.length / SECTOR_SIZE);
   if (kernelSectors > KERNEL_MAX_SECTORS) {

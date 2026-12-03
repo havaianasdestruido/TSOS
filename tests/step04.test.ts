@@ -70,14 +70,15 @@ test("step 04: the disk image is stage 1 | stage 2 (padded) | kernel payload", (
 });
 
 test("step 04: boots in QEMU: stage1 -> stage2 -> A20 -> E820 -> kernel on COM1", { skip: !qemuAvailable() && "QEMU is not installed" }, async () => {
-  const img = buildBootImage({ kernel: new Uint8Array(2 * SECTOR_SIZE).fill(0xa5) });
+  const img = buildBootImage();
   const serial = await expectSerial(
     img.bytes,
     [MARKER_STAGE1, MARKER_STAGE2, MARKER_A20, MARKER_E820, MARKER_KERNEL, MARKER_HALT],
     { timeoutMs: 10000 },
   );
   assert.doesNotMatch(serial, /failed|error|unsupported/);
-  assert.match(serial, /TSOS:kernel sectors=0x0002\r\n/);
+  const sectors = img.kernelSectors.toString(16).padStart(4, "0");
+  assert.match(serial, new RegExp(`TSOS:kernel sectors=0x${sectors}\r\n`));
 
   const count = Number.parseInt(/TSOS:e820 entries=0x([0-9a-f]{4})/.exec(serial)![1], 16);
   assert.ok(count >= 2, `only ${count} E820 entries`);

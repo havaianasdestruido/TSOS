@@ -1,8 +1,8 @@
 // Stage 2, protected-mode part (spec/03). The real-mode code loads the GDT,
 // sets CR0.PE and far-jumps here. This part copies the kernel payload from the
 // real-mode read buffer to its final address at 1 MiB (only reachable with
-// 32-bit addressing) and prints the 32-bit marker. Step 06 continues from here
-// into long mode.
+// 32-bit addressing) and prints the 32-bit marker. It then hands over to the
+// long-mode switch in long64.ts; pm32_halt is the fallback when that fails.
 import { Asm32, R32, R8, SREG, M32 } from "../../tools/asm/prot32.ts";
 import { COM1, COM1_LSR, KERNEL_BUFFER_ADDR, KERNEL_LOAD_ADDR, STACK_TOP } from "../layout.ts";
 import { DAP_SECTORS_OFF } from "../dap.ts";
@@ -34,7 +34,9 @@ export function emitProtectedMode(a: Asm32): void {
   a.call("pm32_print_hex32");
   a.movRL(R32.esi, "pm32_msg_crlf");
   a.call("pm32_print");
+  a.jmpNear("enter_long_mode");
 
+  // Reached only when long mode is unavailable.
   a.label("pm32_halt");
   a.movRL(R32.esi, "pm32_msg_halt");
   a.call("pm32_print");

@@ -47,6 +47,14 @@ export class Asm32 extends AsmBase {
   movsxR32R8(dst: Reg32, src: Reg8): this { return this.encMovsx(32, dst, 8, src); }
   /** movsx r32, r16 */
   movsxR32R16(dst: Reg32, src: Reg16): this { return this.encMovsx(32, dst, 16, src); }
+  /** movzx r32, m8 */
+  movzxR32M8(dst: Reg32, m: Mem32): this { return this.encMovzxRM(32, dst, 8, m); }
+  /** movzx r32, m16 */
+  movzxR32M16(dst: Reg32, m: Mem32): this { return this.encMovzxRM(32, dst, 16, m); }
+  /** movsx r32, m8 */
+  movsxR32M8(dst: Reg32, m: Mem32): this { return this.encMovsxRM(32, dst, 8, m); }
+  /** movsx r32, m16 */
+  movsxR32M16(dst: Reg32, m: Mem32): this { return this.encMovsxRM(32, dst, 16, m); }
   /** xchg eax, r32 */
   xchgEaxR(r: Reg32): this { return this.encXchgAx(32, r); }
 
@@ -173,6 +181,10 @@ export class Asm32 extends AsmBase {
   jmpFar(selector: number, label: string): this { return this.encJmpFar(selector, label); }
   /** jmp far seg:off32 with a literal offset */
   jmpFarAddr(selector: number, addr: number): this { return this.encJmpFarAddr(selector, addr); }
+  /** call r32 (FF /2) */
+  callR(r: Reg32): this { return this.encCallR(r); }
+  /** jmp r32 (FF /4) */
+  jmpR(r: Reg32): this { return this.encJmpR(r); }
   iret(): this { return this.byte(0xcf); }
 
   // ---- I/O and system -----------------------------------------------------
