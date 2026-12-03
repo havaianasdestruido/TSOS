@@ -9,7 +9,7 @@ export type Reg16 = (typeof R16)[keyof typeof R16];
 export type Reg8 = (typeof R8)[keyof typeof R8];
 export type SReg = (typeof SREG)[keyof typeof SREG];
 
-type FixupKind = "rel8" | "abs16";
+type FixupKind = "rel8" | "rel16" | "abs16";
 interface Fixup { at: number; label: string; kind: FixupKind }
 
 export class Asm16 {
@@ -30,7 +30,28 @@ export class Asm16 {
     return this;
   }
   db(...vals: number[]): this { for (const v of vals) this.byte(v); return this; }
-  dw(...vals: number[]): this { for (const v of vals) { this.byte(v); this.byte(v >> 8); } return this; }
+  dw(...vals: number[]): this { for (const v of vals) { this.byte(v & 0xff); this.byte((v >> 8) & 0xff); } return this; }
+  dwLabel(label: string): this {
+    this.fixups.push({ at: this.bytes.length, label, kind: "abs16" });
+    return this.word(0);
+  }
+  dd(...vals: number[]): this {
+    for (const v of vals) {
+      this.byte(v & 0xff).byte((v >>> 8) & 0xff).byte((v >>> 16) & 0xff).byte((v >>> 24) & 0xff);
+    }
+    return this;
+  }
+  dq(...vals: (number | bigint)[]): this {
+    for (const v of vals) {
+      const b = typeof v === "bigint" ? v : BigInt(v >>> 0);
+      for (let i = 0; i < 8; i++) this.byte(Number((b >> BigInt(i * 8)) & 0xffn));
+    }
+    return this;
+  }
+  align(n: number, fill = 0): this {
+    while (this.bytes.length % n !== 0) this.byte(fill);
+    return this;
+  }
   /** NUL-terminated ASCII string. */
   asciz(s: string): this {
     for (const ch of s) {
@@ -73,10 +94,68 @@ export class Asm16 {
   orR8R8(dst: Reg8, src: Reg8): this { return this.byte(0x08).byte(0xc0 | (src << 3) | dst); }
   /** out dx, al */
   outDxAl(): this { return this.byte(0xee); }
+  /** in al, dx */
+  inAlDx(): this { return this.byte(0xec); }
+  /** in al, imm8 */
+  inAlImm(port: number): this { return this.byte(0xe4).byte(port); }
+  /** out imm8, al */
+  outImmAl(port: number): this { return this.byte(0xe6).byte(port); }
+
+  pushR(r: Reg16): this { return this.byte(0x50 + r); }
+  popR(r: Reg16): this { return this.byte(0x58 + r); }
+  incR(r: Reg16): this { return this.byte(0x40 + r); }
+  decR(r: Reg16): this { return this.byte(0x48 + r); }
+
+  /** mov dst, src (r16) */
+  movRR(dst: Reg16, src: Reg16): this { return this.byte(0x89).byte(0xc0 | (src << 3) | dst); }
+  /** add r16, imm16 */
+  addRI(r: Reg16, imm: number): this { return this.byte(0x81).byte(0xc0 | r).word(imm); }
+  /** cmp r16, imm16 */
+  cmpRI(r: Reg16, imm: number): this { return this.byte(0x81).byte(0xf8 | r).word(imm); }
+  /** cmp r8, imm8 */
+  cmpR8I(r: Reg8, imm: number): this { return this.byte(0x80).byte(0xf8 | r).byte(imm); }
+  /** test r8, imm8 */
+  testR8I(r: Reg8, imm: number): this { return this.byte(0xf6).byte(0xc0 | r).byte(imm); }
+  /** and r8, imm8 */
+  andR8I(r: Reg8, imm: number): this { return this.byte(0x80).byte(0xe0 | r).byte(imm); }
+  /** or r8, imm8 */
+  orR8I(r: Reg8, imm: number): this { return this.byte(0x80).byte(0xc8 | r).byte(imm); }
+
+  /** 32-bit operand-size prefix helpers for real-mode E820 / CR0 */
+  movR32I(r: Reg16, imm: number): this { return this.byte(0x66).byte(0xb8 + r).dd(imm); }
+  xorR32R32(dst: Reg16, src: Reg16): this { return this.byte(0x66).byte(0x31).byte(0xc0 | (src << 3) | dst); }
+  cmpR32I(r: Reg16, imm: number): this { return this.byte(0x66).byte(0x81).byte(0xf8 | r).dd(imm); }
+  testR32R32(dst: Reg16, src: Reg16): this { return this.byte(0x66).byte(0x85).byte(0xc0 | (src << 3) | dst); }
+  movR32Cr0(r: Reg16): this { return this.byte(0x0f).byte(0x20).byte(0xc0 | r); }
+  movCr0R32(r: Reg16): this { return this.byte(0x0f).byte(0x22).byte(0xc0 | r); }
+  orR32I(r: Reg16, imm: number): this { return this.byte(0x66).byte(0x81).byte(0xc8 | r).dd(imm); }
+
+  /** lgdt [label] */
+  lgdtLabel(label: string): this {
+    this.byte(0x0f).byte(0x01).byte(0x16);
+    this.fixups.push({ at: this.bytes.length, label, kind: "abs16" });
+    return this.word(0);
+  }
+  /** jmp seg:off16 */
+  jmpFar(seg: number, off: number): this { return this.byte(0xea).word(off).word(seg); }
+  /** jmp seg:label (16-bit offset) */
+  jmpFarLabel(seg: number, label: string): this {
+    this.byte(0xea);
+    this.fixups.push({ at: this.bytes.length, label, kind: "abs16" });
+    return this.word(0).word(seg);
+  }
 
   jmp(label: string): this { return this.rel8(0xeb, label); }
   jz(label: string): this { return this.rel8(0x74, label); }
   jnz(label: string): this { return this.rel8(0x75, label); }
+  jc(label: string): this { return this.rel8(0x72, label); }
+  jnc(label: string): this { return this.rel8(0x73, label); }
+  call(label: string): this {
+    this.byte(0xe8);
+    this.fixups.push({ at: this.bytes.length, label, kind: "rel16" });
+    return this.word(0);
+  }
+  ret(): this { return this.byte(0xc3); }
 
   // ---- output -----------------------------------------------------------
   /** Resolve fixups and return the machine code. */
@@ -88,6 +167,10 @@ export class Asm16 {
       if (f.kind === "abs16") {
         const v = this.org + target;
         out[f.at] = v & 0xff; out[f.at + 1] = (v >> 8) & 0xff;
+      } else if (f.kind === "rel16") {
+        const rel = target - (f.at + 2);
+        if (rel < -32768 || rel > 32767) throw new Error(`rel16 out of range for ${f.label}: ${rel}`);
+        out[f.at] = rel & 0xff; out[f.at + 1] = (rel >> 8) & 0xff;
       } else {
         const rel = target - (f.at + 1); // relative to end of the 1-byte displacement
         if (rel < -128 || rel > 127) throw new Error(`rel8 out of range to ${f.label}: ${rel}`);
